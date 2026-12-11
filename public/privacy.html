@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy Policy — Attendance Register</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/legal.css" />
+  </head>
+  <body>
+    <header class="legal-masthead">
+      <div class="legal-masthead-inner">
+        <a class="legal-brand" href="/">Attendance Register</a>
+        <nav class="legal-nav" aria-label="Legal navigation">
+          <a href="/">App Home</a>
+          <a href="/privacy.html" aria-current="page">Privacy Policy</a>
+          <a href="/terms.html">Terms of Service</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="legal-main">
+      <article class="legal-sheet">
+        <p class="legal-kicker">College Attendance Register</p>
+        <h1>Privacy Policy</h1>
+        <p class="legal-updated">Last updated: December 11, 2026</p>
+
+        <p>
+          Attendance Register is a manual class attendance tracker for college
+          students. This policy explains what information is collected when you
+          sign in and use the app, how it is stored, and how you can control it.
+        </p>
+
+        <h2>1. Information We Collect</h2>
+        <ul>
+          <li>
+            <strong>Google Sign-In details:</strong> When you sign in with
+            Google via Supabase Authentication, the app receives your Google
+            email address, display name, and profile avatar URL. We request only
+            basic sign-in identity scopes (<code>openid</code>,
+            <code>email</code>, and <code>profile</code>) and do not access your
+            Gmail, Google Drive, Calendar, or Contacts.
+          </li>
+          <li>
+            <strong>Attendance records you enter:</strong> Subject names,
+            optional course codes, target attendance percentages, optional
+            prior baseline counts, session dates, attendance statuses
+            (<em>attended</em>, <em>missed</em>, or <em>cancelled</em>), and
+            optional session notes.
+          </li>
+        </ul>
+
+        <h2>2. How Your Data Is Used</h2>
+        <ul>
+          <li>
+            To authenticate your account and keep your session signed in across
+            visits.
+          </li>
+          <li>
+            To display your name and avatar in the register header and store your
+            subject tallies, bunk/recovery calculations, and calendar history.
+          </li>
+          <li>
+            Your data is never sold, rented, or used for third-party
+            advertising.
+          </li>
+        </ul>
+
+        <h2>3. Storage &amp; Data Isolation</h2>
+        <p>
+          Account profiles, subjects, and attendance logs are stored in a
+          PostgreSQL database hosted on Supabase. PostgreSQL Row Level Security
+          (RLS) policies ensure that each authenticated user can only read,
+          create, update, or delete rows belonging to their own user ID.
+          Session tokens are stored locally in your browser by Supabase Auth.
+        </p>
+
+        <h2>4. Data Deletion &amp; Control</h2>
+        <p>
+          You can edit or delete any subject or attendance entry directly inside
+          the app at any time. You can also sign out or revoke the app&rsquo;s
+          access from your Google Account permissions settings. To request
+          deletion of your entire profile record, contact the developer listed on
+          the Google Sign-In consent screen.
+        </p>
+
+        <p class="legal-back">
+          <a href="/">&larr; Return to Attendance Register</a>
+        </p>
+      </article>
+    </main>
+  </body>
+</html>

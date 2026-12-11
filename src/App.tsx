@@ -403,6 +403,12 @@ export function App() {
           onDeleteLog={removeLog}
         />
       </main>
+
+      <footer className="container app-footer">
+        <a href="/privacy.html">Privacy Policy</a>
+        <span aria-hidden="true">·</span>
+        <a href="/terms.html">Terms of Service</a>
+      </footer>
     </div>
   );
 }

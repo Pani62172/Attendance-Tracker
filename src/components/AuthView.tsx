@@ -60,6 +60,12 @@ export function AuthView({ onGoogleLogin, error }: AuthViewProps) {
             Sign in with Google
           </button>
         </div>
+
+        <footer className="auth-legal">
+          <a href="/privacy.html">Privacy Policy</a>
+          <span aria-hidden="true">·</span>
+          <a href="/terms.html">Terms of Service</a>
+        </footer>
       </section>
     </main>
   );
