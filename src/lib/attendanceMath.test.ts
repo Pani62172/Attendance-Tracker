@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildSubjectStatsFromAggregate,
   calculateOverallStats,
   calculateSubjectStats,
   getCountsBySubjectForDate,
@@ -132,6 +133,40 @@ describe('calculateSubjectStats', () => {
     expect(stats.conducted).toBe(3);
     expect(stats.percentage).toBe(66.67);
     expect(stats.mustAttend).toBe(1);
+  });
+});
+
+describe('buildSubjectStatsFromAggregate', () => {
+  it('computes canSkip and mustAttend from server-aggregated counts without raw logs', () => {
+    const safe = buildSubjectStatsFromAggregate({
+      subject_id: 'sub-safe',
+      attended: 18,
+      missed: 2,
+      cancelled: 4,
+      conducted: 20,
+      target_percentage: 75,
+      percentage: 90,
+    });
+
+    expect(safe.standing).toBe('safe');
+    expect(safe.canSkip).toBe(4); // 18/24 = 75%, 18/25 = 72%
+    expect(safe.mustAttend).toBe(0);
+    expect(safe.cancelled).toBe(4);
+    expect(safe.percentage).toBe(90);
+
+    const short = buildSubjectStatsFromAggregate({
+      subject_id: 'sub-short',
+      attended: 5,
+      missed: 5,
+      cancelled: 1,
+      conducted: 10,
+      target_percentage: 75,
+      percentage: 50,
+    });
+
+    expect(short.standing).toBe('below_target');
+    expect(short.canSkip).toBe(0);
+    expect(short.mustAttend).toBe(10); // (5+10)/(10+10) = 15/20 = 75%
   });
 });
 

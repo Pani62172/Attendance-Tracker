@@ -8,8 +8,8 @@ import { SubjectForm } from './components/SubjectForm';
 import { useAttendanceData } from './hooks/useAttendanceData';
 import { useAuth } from './hooks/useAuth';
 import {
+  buildSubjectStatsFromAggregate,
   calculateOverallStats,
-  calculateSubjectStats,
   getCountsBySubjectForDate,
 } from './lib/attendanceMath';
 import { getLocalTodayISO } from './lib/date';
@@ -34,8 +34,9 @@ function SetupNotice() {
           {`VITE_SUPABASE_URL=https://your-project-id.supabase.co\nVITE_SUPABASE_ANON_KEY=your-supabase-anon-key`}
         </pre>
         <p className="muted small">
-          Also run <code>supabase/migrations/001_initial_schema.sql</code> in
-          your Supabase SQL Editor and enable Google OAuth under Authentication
+          Also run <code>supabase/migrations/001_initial_schema.sql</code> and{' '}
+          <code>supabase/migrations/002_server_stats_indexes_security.sql</code>{' '}
+          in your Supabase SQL Editor and enable Google OAuth under Authentication
           → Providers → Google.
         </p>
       </section>
@@ -48,6 +49,7 @@ export function App() {
     useAuth();
   const {
     subjects,
+    subjectStats,
     logs,
     loading: dataLoading,
     busyKey,
@@ -107,10 +109,23 @@ export function App() {
     return () => observer.disconnect();
   }, [user]);
 
-  const subjectStatsList = useMemo(
-    () => subjects.map((subject) => calculateSubjectStats(subject, logs)),
-    [subjects, logs],
-  );
+  const subjectStatsList = useMemo(() => {
+    const serverBySubjectId = new Map(
+      subjectStats.map((row) => [row.subject_id, row]),
+    );
+    return subjects.map((subject) => {
+      const aggregate = serverBySubjectId.get(subject.id) ?? {
+        subject_id: subject.id,
+        attended: subject.initial_attended,
+        missed: subject.initial_missed,
+        cancelled: 0,
+        conducted: subject.initial_attended + subject.initial_missed,
+        target_percentage: subject.target_percentage,
+        percentage: null,
+      };
+      return buildSubjectStatsFromAggregate(aggregate);
+    });
+  }, [subjects, subjectStats]);
 
   const statsBySubjectId = useMemo(
     () => new Map(subjectStatsList.map((stat) => [stat.subjectId, stat])),
@@ -278,6 +293,7 @@ export function App() {
               <input
                 type="date"
                 value={selectedDate}
+                max={todayISO}
                 onChange={(e) => setSelectedDate(e.target.value)}
               />
               {isLoggingPastDate && (

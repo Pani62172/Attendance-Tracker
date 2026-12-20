@@ -35,6 +35,16 @@ export interface AttendanceLog {
 
 export type StandingStatus = 'no_classes' | 'safe' | 'borderline' | 'below_target';
 
+export interface SubjectAttendanceAggregate {
+  subject_id: string;
+  attended: number;
+  missed: number;
+  cancelled: number;
+  conducted: number;
+  target_percentage: number;
+  percentage: number | null;
+}
+
 export interface SubjectStats {
   subjectId: string;
   attended: number;

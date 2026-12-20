@@ -6,6 +6,7 @@ import {
   deleteAttendanceLog,
   deleteSubject,
   fetchAttendanceLogs,
+  fetchSubjectStats,
   fetchSubjects,
   logAttendance,
   updateSubject,
@@ -15,19 +16,31 @@ import type {
   AttendanceStatus,
   CreateSubjectInput,
   Subject,
+  SubjectAttendanceAggregate,
   UpdateSubjectInput,
 } from '../types/attendance';
 
 export function useAttendanceData(userId: string | undefined) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [subjectStats, setSubjectStats] = useState<SubjectAttendanceAggregate[]>([]);
   const [logs, setLogs] = useState<AttendanceLog[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const refreshStats = useCallback(async () => {
+    if (!userId) {
+      setSubjectStats([]);
+      return;
+    }
+    const fetchedStats = await fetchSubjectStats(getSupabaseClient(), false);
+    setSubjectStats(fetchedStats);
+  }, [userId]);
+
   const reload = useCallback(async () => {
     if (!userId) {
       setSubjects([]);
+      setSubjectStats([]);
       setLogs([]);
       return;
     }
@@ -36,11 +49,13 @@ export function useAttendanceData(userId: string | undefined) {
     setError(null);
     try {
       const client = getSupabaseClient();
-      const [fetchedSubjects, fetchedLogs] = await Promise.all([
+      const [fetchedSubjects, fetchedStats, fetchedLogs] = await Promise.all([
         fetchSubjects(client, false),
+        fetchSubjectStats(client, false),
         fetchAttendanceLogs(client),
       ]);
       setSubjects(fetchedSubjects);
+      setSubjectStats(fetchedStats);
       setLogs(fetchedLogs);
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to load attendance data.'));
@@ -60,6 +75,7 @@ export function useAttendanceData(userId: string | undefined) {
     try {
       const created = await createSubject(getSupabaseClient(), userId, input);
       setSubjects((prev) => [...prev, created]);
+      await refreshStats();
     } catch (err) {
       const message = getErrorMessage(err, 'Failed to create subject.');
       setError(message);
@@ -77,6 +93,7 @@ export function useAttendanceData(userId: string | undefined) {
       setSubjects((prev) =>
         prev.map((item) => (item.id === subjectId ? updated : item)),
       );
+      await refreshStats();
     } catch (err) {
       const message = getErrorMessage(err, 'Failed to update subject.');
       setError(message);
@@ -92,6 +109,9 @@ export function useAttendanceData(userId: string | undefined) {
     try {
       await deleteSubject(getSupabaseClient(), subjectId);
       setSubjects((prev) => prev.filter((item) => item.id !== subjectId));
+      setSubjectStats((prev) =>
+        prev.filter((item) => item.subject_id !== subjectId),
+      );
       setLogs((prev) => prev.filter((log) => log.subject_id !== subjectId));
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to delete subject.'));
@@ -117,6 +137,7 @@ export function useAttendanceData(userId: string | undefined) {
         note,
       });
       setLogs((prev) => [created, ...prev]);
+      await refreshStats();
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to log attendance.'));
     } finally {
@@ -130,6 +151,7 @@ export function useAttendanceData(userId: string | undefined) {
     try {
       await deleteAttendanceLog(getSupabaseClient(), logId);
       setLogs((prev) => prev.filter((log) => log.id !== logId));
+      await refreshStats();
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to delete log.'));
     } finally {
@@ -139,6 +161,7 @@ export function useAttendanceData(userId: string | undefined) {
 
   return {
     subjects,
+    subjectStats,
     logs,
     loading,
     busyKey,

@@ -1,6 +1,6 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { clampTargetPercentage } from '../lib/attendanceMath';
-import { isValidISODate } from '../lib/date';
+import { getLocalTodayISO, isValidISODate } from '../lib/date';
 import { toError } from '../lib/errors';
 import type {
   AttendanceLog,
@@ -8,8 +8,11 @@ import type {
   CreateSubjectInput,
   Profile,
   Subject,
+  SubjectAttendanceAggregate,
   UpdateSubjectInput,
 } from '../types/attendance';
+
+export const MAX_NOTE_LENGTH = 280;
 
 export async function signInWithGoogle(client: SupabaseClient): Promise<void> {
   const { error } = await client.auth.signInWithOAuth({
@@ -164,6 +167,32 @@ export async function deleteSubject(
   if (error) throw toError(error, 'Failed to delete subject.');
 }
 
+export async function fetchSubjectStats(
+  client: SupabaseClient,
+  includeArchived = false,
+): Promise<SubjectAttendanceAggregate[]> {
+  const { data, error } = await client.rpc('get_subject_attendance_stats', {
+    p_include_archived: includeArchived,
+  });
+
+  if (error) {
+    throw toError(error, 'Failed to load attendance statistics.');
+  }
+
+  return ((data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+    subject_id: String(row.subject_id),
+    attended: Number(row.attended ?? 0),
+    missed: Number(row.missed ?? 0),
+    cancelled: Number(row.cancelled ?? 0),
+    conducted: Number(row.conducted ?? 0),
+    target_percentage: Number(row.target_percentage ?? 75),
+    percentage:
+      row.percentage === null || row.percentage === undefined
+        ? null
+        : Number(row.percentage),
+  }));
+}
+
 export async function fetchAttendanceLogs(
   client: SupabaseClient,
 ): Promise<AttendanceLog[]> {
@@ -185,8 +214,14 @@ export async function logAttendance(
   if (!isValidISODate(input.session_date)) {
     throw new Error('Please choose a valid date (YYYY-MM-DD).');
   }
+  if (input.session_date > getLocalTodayISO()) {
+    throw new Error('Cannot log attendance for a future date.');
+  }
 
   const note = input.note?.trim() || null;
+  if (note && note.length > MAX_NOTE_LENGTH) {
+    throw new Error(`Note must be ${MAX_NOTE_LENGTH} characters or fewer.`);
+  }
 
   const { data, error } = await client
     .from('attendance_logs')

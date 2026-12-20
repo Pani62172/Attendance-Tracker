@@ -2,6 +2,7 @@ import type {
   AttendanceLog,
   OverallStats,
   Subject,
+  SubjectAttendanceAggregate,
   SubjectStats,
 } from '../types/attendance';
 
@@ -16,8 +17,101 @@ export function clampTargetPercentage(value: number): number {
 }
 
 /**
- * Calculates attendance statistics and safe-bunk / recovery counts for a subject.
- * Cancelled sessions are tracked for history but excluded from conducted totals.
+ * Computes standing, safe-to-skip (`canSkip`), and recovery (`mustAttend`)
+ * margins from pre-aggregated subject counts (e.g. returned by Postgres RPC).
+ */
+export function buildSubjectStatsFromAggregate(
+  aggregate: SubjectAttendanceAggregate,
+): SubjectStats {
+  const target = clampTargetPercentage(aggregate.target_percentage);
+  const attended = clampNonNegativeInt(aggregate.attended);
+  const missed = clampNonNegativeInt(aggregate.missed);
+  const cancelled = clampNonNegativeInt(aggregate.cancelled);
+  const conducted = attended + missed;
+
+  if (conducted === 0) {
+    return {
+      subjectId: aggregate.subject_id,
+      attended: 0,
+      missed: 0,
+      cancelled,
+      conducted: 0,
+      targetPercentage: target,
+      percentage: null,
+      standing: 'no_classes',
+      canSkip: 0,
+      mustAttend: 0,
+      isTargetReachable: true,
+    };
+  }
+
+  const percentage =
+    aggregate.percentage !== null && Number.isFinite(aggregate.percentage)
+      ? Math.round(aggregate.percentage * 100) / 100
+      : Math.round((attended / conducted) * 10000) / 100;
+
+  // Use exact cross-multiplication to avoid floating-point drift at exact boundaries.
+  if (attended * 100 >= target * conducted) {
+    let canSkip = Math.floor((100 * attended - target * conducted) / target);
+    while (canSkip > 0 && attended * 100 < target * (conducted + canSkip)) {
+      canSkip -= 1;
+    }
+
+    return {
+      subjectId: aggregate.subject_id,
+      attended,
+      missed,
+      cancelled,
+      conducted,
+      targetPercentage: target,
+      percentage,
+      standing: canSkip > 0 ? 'safe' : 'borderline',
+      canSkip,
+      mustAttend: 0,
+      isTargetReachable: true,
+    };
+  }
+
+  if (target >= 100) {
+    return {
+      subjectId: aggregate.subject_id,
+      attended,
+      missed,
+      cancelled,
+      conducted,
+      targetPercentage: target,
+      percentage,
+      standing: 'below_target',
+      canSkip: 0,
+      mustAttend: null,
+      isTargetReachable: false,
+    };
+  }
+
+  let mustAttend = Math.ceil((target * conducted - 100 * attended) / (100 - target));
+  while ((attended + mustAttend) * 100 < target * (conducted + mustAttend)) {
+    mustAttend += 1;
+  }
+
+  return {
+    subjectId: aggregate.subject_id,
+    attended,
+    missed,
+    cancelled,
+    conducted,
+    targetPercentage: target,
+    percentage,
+    standing: 'below_target',
+    canSkip: 0,
+    mustAttend,
+    isTargetReachable: true,
+  };
+}
+
+/**
+ * Calculates attendance statistics and safe-bunk / recovery counts from raw logs.
+ * Kept as a pure helper for unit tests and local benchmarking; production stats
+ * are aggregated server-side via `get_subject_attendance_stats`.
  */
 export function calculateSubjectStats(
   subject: Pick<
@@ -41,81 +135,18 @@ export function calculateSubjectStats(
   const attended = clampNonNegativeInt(subject.initial_attended) + loggedAttended;
   const missed = clampNonNegativeInt(subject.initial_missed) + loggedMissed;
   const conducted = attended + missed;
+  const percentage =
+    conducted === 0 ? null : Math.round((attended / conducted) * 10000) / 100;
 
-  if (conducted === 0) {
-    return {
-      subjectId: subject.id,
-      attended: 0,
-      missed: 0,
-      cancelled,
-      conducted: 0,
-      targetPercentage: target,
-      percentage: null,
-      standing: 'no_classes',
-      canSkip: 0,
-      mustAttend: 0,
-      isTargetReachable: true,
-    };
-  }
-
-  const percentage = Math.round((attended / conducted) * 10000) / 100;
-
-  // Use exact cross-multiplication to avoid floating-point drift at exact boundaries.
-  if (attended * 100 >= target * conducted) {
-    let canSkip = Math.floor((100 * attended - target * conducted) / target);
-    while (canSkip > 0 && attended * 100 < target * (conducted + canSkip)) {
-      canSkip -= 1;
-    }
-
-    return {
-      subjectId: subject.id,
-      attended,
-      missed,
-      cancelled,
-      conducted,
-      targetPercentage: target,
-      percentage,
-      standing: canSkip > 0 ? 'safe' : 'borderline',
-      canSkip,
-      mustAttend: 0,
-      isTargetReachable: true,
-    };
-  }
-
-  if (target >= 100) {
-    return {
-      subjectId: subject.id,
-      attended,
-      missed,
-      cancelled,
-      conducted,
-      targetPercentage: target,
-      percentage,
-      standing: 'below_target',
-      canSkip: 0,
-      mustAttend: null,
-      isTargetReachable: false,
-    };
-  }
-
-  let mustAttend = Math.ceil((target * conducted - 100 * attended) / (100 - target));
-  while ((attended + mustAttend) * 100 < target * (conducted + mustAttend)) {
-    mustAttend += 1;
-  }
-
-  return {
-    subjectId: subject.id,
+  return buildSubjectStatsFromAggregate({
+    subject_id: subject.id,
     attended,
     missed,
     cancelled,
     conducted,
-    targetPercentage: target,
+    target_percentage: target,
     percentage,
-    standing: 'below_target',
-    canSkip: 0,
-    mustAttend,
-    isTargetReachable: true,
-  };
+  });
 }
 
 export function calculateOverallStats(subjectStats: SubjectStats[]): OverallStats {
